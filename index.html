@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Grupo Cadaqués — Red de Locales</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; background: #F4F5F7; color: #3A3A3A; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+
+  header { background: #0E2036; padding: 14px 24px; display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+  header h1 { color: #fff; font-size: 17px; font-weight: 600; }
+  header span { color: #F5820A; font-size: 12px; font-weight: 500; background: rgba(245,130,10,.18); padding: 3px 10px; border-radius: 20px; }
+
+  .toolbar { background: #fff; border-bottom: 1px solid #E0E0E0; padding: 10px 20px; display: flex; align-items: center; gap: 8px; flex-shrink: 0; flex-wrap: wrap; }
+  .fb { padding: 5px 14px; border-radius: 20px; border: 1.5px solid #ccc; background: #fff; color: #3A3A3A; font-size: 13px; cursor: pointer; font-family: inherit; transition: all .15s; }
+  .fb:hover { background: #f0f0f0; }
+  .fa { background: #F5820A !important; color: #fff !important; border-color: #F5820A !important; }
+  .fd { background: #029BA5 !important; color: #fff !important; border-color: #029BA5 !important; }
+  .ff { background: #EC3825 !important; color: #fff !important; border-color: #EC3825 !important; }
+  .legend { display: flex; gap: 14px; margin-left: auto; align-items: center; }
+  .li { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #6B6B6B; }
+  .ld { width: 11px; height: 11px; border-radius: 50%; }
+
+  .main { display: flex; flex: 1; overflow: hidden; }
+  #map { flex: 1; height: 100%; }
+
+  .sidebar { width: 280px; flex-shrink: 0; background: #fff; border-left: 1px solid #E0E0E0; display: flex; flex-direction: column; overflow: hidden; }
+
+  .search-wrap { padding: 12px; border-bottom: 1px solid #eee; }
+  .search-wrap input { width: 100%; padding: 8px 12px; border-radius: 20px; border: 1.5px solid #ddd; font-size: 13px; font-family: inherit; outline: none; transition: border .15s; }
+  .search-wrap input:focus { border-color: #029BA5; }
+  .search-count { font-size: 11px; color: #999; margin-top: 6px; padding: 0 4px; }
+
+  .list { flex: 1; overflow-y: auto; padding: 6px 0; }
+  .list-item { padding: 9px 14px; cursor: pointer; border-bottom: 0.5px solid #f0f0f0; transition: background .12s; display: flex; align-items: center; gap: 8px; }
+  .list-item:hover { background: #f7f7f7; }
+  .list-item.hidden { display: none; }
+  .list-item .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .list-item .name { font-size: 12px; color: #3A3A3A; line-height: 1.3; }
+  .list-item .name mark { background: #FFF176; color: #3A3A3A; border-radius: 2px; padding: 0 1px; font-style: normal; }
+  .list-item.no-match .name { color: #bbb; cursor: default; }
+  .list-item.no-match:hover { background: transparent; }
+
+  .popup-custom { font-family: 'Segoe UI', Arial, sans-serif; min-width: 220px; }
+  .popup-custom .brand { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 20px; margin-bottom: 6px; }
+  .popup-custom .name-p { font-size: 14px; font-weight: 600; margin: 0 0 2px; color: #1A1A1A; }
+  .popup-custom .interno { font-size: 10px; color: #999; text-transform: uppercase; letter-spacing: .04em; margin: 0 0 8px; }
+  .popup-custom .row { display: flex; gap: 7px; font-size: 12px; color: #555; margin-bottom: 4px; align-items: flex-start; }
+  .leaflet-popup-content-wrapper { border-radius: 12px !important; box-shadow: 0 4px 20px rgba(0,0,0,.15) !important; }
+  .leaflet-popup-tip { display: none; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Grupo Cadaqués — Red de Locales</h1>
+  <span>46 locales · junio 2026</span>
+</header>
+
+<div class="toolbar">
+  <button class="fb fa" onclick="setF('all')">Todos (46)</button>
+  <button class="fb" onclick="setF('D')">Dominó (38)</button>
+  <button class="fb" onclick="setF('F')">Fuente Chilena (8)</button>
+  <div class="legend">
+    <div class="li"><div class="ld" style="background:#029BA5"></div>Dominó</div>
+    <div class="li"><div class="ld" style="background:#EC3825"></div>Fuente Chilena</div>
+  </div>
+</div>
+
+<div class="main">
+  <div id="map"></div>
+
+  <div class="sidebar">
+    <div class="search-wrap">
+      <input type="text" id="search" placeholder="Buscar local..." oninput="doSearch(this.value)" autocomplete="off">
+      <div class="search-count" id="search-count">46 locales</div>
+    </div>
+    <div class="list" id="list"></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const LOCALES = [
+  {m:"D",i:"AGUSTINAS",n:"Agustinas 1016",d:"Agustinas 1016",c:"Santiago",r:"RM",h:"LU-VI 08:00-19:00",lat:-33.44073342413932,lng:-70.65115543367901,lider:"Rodrigo Espinoza Tapia",cargo:"Líder de Experiencia",tel:"+56 9 5519 4257"},
+  {m:"D",i:"AHUMADA",n:"Ahumada 146",d:"Ahumada 146",c:"Santiago",r:"RM",h:"LU-VI 09:00-20:00 / SA 11:00-18:00",lat:-33.44116210884939,lng:-70.65083380484278,lider:"Elizabeth Inzunza Aranguiz",cargo:"Líder de Experiencia",tel:"+56 9 6352 8275"},
+  {m:"D",i:"U DE CHILE",n:"Ahumada 37",d:"Ahumada 37",c:"Santiago",r:"RM",h:"LU-VI 09:00-20:00",lat:-33.43837610627899,lng:-70.65125621130876,lider:"Hector Vidal Gonzalez",cargo:"Líder de Experiencia",tel:"+56 9 8715 6280"},
+  {m:"D",i:"MALL ARAUCO MAIPÚ",n:"Arauco Maipú",d:"Av. Américo Vespucio 399, local 23",c:"Maipú",r:"RM",h:"LU-DO 10:00-20:30",lat:-33.48099203930153,lng:-70.75190180484056,lider:"Jose Barahona Godoy",cargo:"Líder de Experiencia",tel:"+56 9 4562 2088"},
+  {m:"D",i:"MALL ALTO LAS CONDES",n:"Cenco Alto Las Condes",d:"Av. Pdte. Kennedy 9001, local 3525",c:"Las Condes",r:"RM",h:"LU-DO 10:00-22:00",lat:-33.390454141186616,lng:-70.54732903553456,lider:"Daniel Cedeno Veliz",cargo:"Líder de Experiencia",tel:"+56 9 8148 9491"},
+  {m:"D",i:"PORTAL ANTOFAGASTA",n:"Cenco Angamos",d:"Av. Angamos 777, local 1048",c:"Antofagasta",r:"II Región",h:"LU-DO 10:00-21:00",lat:-23.666689295924574,lng:-70.40428067648106,lider:"Rodrigo Pinochet Diaz",cargo:"Líder de Experiencia",tel:"+56 9 4628 6648"},
+  {m:"D",i:"COSTANERA CENTER",n:"Cenco Costanera",d:"Av. Andrés Bello 2425, local 5544",c:"Providencia",r:"RM",h:"LU-DO 10:00-21:00",lat:-33.416788948515716,lng:-70.60718244717191,lider:"Miladys Salcedo Cardozo",cargo:"Líder de Experiencia",tel:"+56 9 4143 4241"},
+  {m:"D",i:"EL LLANO",n:"Cenco El Llano",d:"Llano Subercaseaux 3519, local 2023",c:"San Miguel",r:"RM",h:"LU-DO 10:00-22:00",lat:-33.48638156889873,lng:-70.65093618949582,lider:"Nathalie Miranda Villanueva",cargo:"Líder de Experiencia",tel:"+56 9 5346 9442"},
+  {m:"D",i:"FLORIDA CENTER II",n:"Cenco Florida, 1er Nivel",lider:"Richard Vergara Rojas",cargo:"Líder de Experiencia",tel:"+56 9 5670 4083",d:"Av. Vicuña Mackenna 6100, local 1017",c:"La Florida",r:"RM",h:"MA-SA 09:00-21:00 / DO-LU 10:00-21:00",lat:-33.509437123692116,lng:-70.60813636251115,lider:"Richard Vergara Rojas",cargo:"Líder de Experiencia",tel:"+56 9 5670 4083"},
+  {m:"D",i:"MALL FLORIDA CENTER",n:"Cenco Florida, Patio de Comidas",d:"Av. Vicuña Mackenna 6100, local 3516",c:"La Florida",r:"RM",h:"LU-DO 10:00-22:00",lat:-33.509437123692116,lng:-70.60813636251115,lider:"Paula Oportus Ayo",cargo:"Líder de Experiencia",tel:"+56 9 5633 9639"},
+  {m:"D",i:"ESTADO",n:"Estado 119",d:"Estado 119",c:"Santiago",r:"RM",h:"LU-SA 10:00-21:00 / DO 12:00-17:00",lat:-33.441222650987505,lng:-70.64909268949839,lider:"Samuel Castro Ruiz",cargo:"Líder de Experiencia",tel:"+56 9 9321 5481"},
+  {m:"D",i:"TEATINOS",n:"Huérfanos 1296",d:"Huérfanos 1296",c:"Santiago",r:"RM",h:"LU-VI 09:00-19:30",lat:-33.43989160008655,lng:-70.65504573367903,lider:"Bernardo Lorca Guajardo",cargo:"Líder de Experiencia",tel:"+56 9 7260 2784"},
+  {m:"D",i:"ISIDORA",n:"Isidora Goyenechea 2930",d:"Isidora Goyenechea 2930",c:"Las Condes",r:"RM",h:"LU-VI 09:00-21:30 / SA 12:00-21:30",lat:-33.4135563515703,lng:-70.60062566251662,lider:"Oswaldo Vasquez Velasquez",cargo:"Líder de Experiencia",tel:"+56 9 3120 5583"},
+  {m:"D",i:"INDEPENDENCIA",n:"Mall Barrio Independencia",d:"Av. Independencia 535, local FC06",c:"Independencia",r:"RM",h:"LU-DO 10:30-21:00",lat:-33.42520906935461,lng:-70.65475826251595,lider:"Luis Vargas Palma",cargo:"Líder de Experiencia",tel:"+56 9 8452 7802"},
+  {m:"D",i:"BOULEVARD VIÑA",n:"Mall Marina, Boulevard",lider:"Ninozka Soto Soto / Simon Gallardo Laya",cargo:"Líder de Experiencia",tel:"+56 9 3629 3388 / +56 9 3439 7452",d:"Av. Libertad 1348, 3er nivel local 84",c:"Viña del Mar",r:"V Región",h:"DO-JU 10:30-21:00 / VI-SA 10:30-21:30",lat:-33.00791089652466,lng:-71.54735317228896,lider:"Ninozka Soto Soto / Simon Gallardo Laya",cargo:"Líder de Experiencia",tel:"+56 9 3629 3388 / +56 9 3439 7452"},
+  {m:"D",i:"MALL MARINA ARAUCO",n:"Mall Marina, Patio de Comidas",lider:"Lorenzo De Rosa Gomez",cargo:"Líder de Experiencia",tel:"+56 9 8383 7447",d:"Av. Libertad 1348, local R-2",c:"Viña del Mar",r:"V Región",h:"DO-JU 10:30-21:00 / VI-SA 10:30-21:30",lat:-33.00791089652466,lng:-71.54735317228896,lider:"Lorenzo De Rosa Gomez",cargo:"Líder de Experiencia",tel:"+56 9 8383 7447"},
+  {m:"D",i:"MALL COSTANERA PUERTO MONTT",n:"Mall Paseo Costanera",lider:"Jairiany Rojas Sanchez",cargo:"Líder de Experiencia",tel:"+56 9 3654 5733",d:"Illapel 10, local 342",c:"Puerto Montt",r:"X Región",h:"LU-SA 10:00-20:30 / DO 11:00-20:30",lat:-41.473612425252895,lng:-72.93451437228515,lider:"Jairiany Rojas Sanchez",cargo:"Líder de Experiencia",tel:"+56 9 3654 5733"},
+  {m:"D",i:"MALL QUILÍN",n:"Mall Paseo Quilín",d:"Mar Tirreno 3349, local 212",c:"Peñalolén",r:"RM",h:"LU-DO 10:00-21:00",lat:-33.48797276406946,lng:-70.57769743367628,lider:"Miguel Farah Rodriguez",cargo:"Líder de Experiencia",tel:"+56 9 8818 1504"},
+  {m:"D",i:"VIVO IMPERIO",n:"Mall Vivo Imperio",d:"Agustinas 833, local 220-820-830",c:"Santiago",r:"RM",h:"LU-DO 10:00-20:00",lat:-33.43951822882013,lng:-70.6483589854155,lider:"Wilson Ahumada Zuñiga",cargo:"Líder de Experiencia",tel:"+56 9 8360 1498"},
+  {m:"D",i:"MALL PLAZA ALAMEDA",n:"Mallplaza Alameda",d:"Av. Alameda B. O'Higgins 3470, local T408",c:"Estación Central",r:"RM",h:"LU-DO 10:30-21:00",lat:-33.45227970595124,lng:-70.68236233553105,lider:"Carmen Abarca Vega",cargo:"Líder de Experiencia",tel:"+56 9 8687 0526"},
+  {m:"D",i:"MALL PLAZA ANTOFAGASTA",n:"Mallplaza Antofagasta",d:"Av. José M. Balmaceda 2355",c:"Antofagasta",r:"II Región",h:"LU-DO 10:00-21:30",lat:-23.644908907366144,lng:-70.40265383690485,lider:"Paula Millan Alarcon",cargo:"Líder de Experiencia",tel:"+56 9 5861 3400"},
+  {m:"D",i:"MALL PLAZA EGAÑA",n:"Mallplaza Egaña",d:"Av. Larraín 5862",c:"La Reina",r:"RM",h:"LU-DO 10:00-22:00",lat:-33.45209077179619,lng:-70.56912187852427,lider:"Hilda Bustos Alarcon",cargo:"Líder de Experiencia",tel:"+56 9 7726 1540"},
+  {m:"D",i:"MALL PLAZA LA SERENA",n:"Mallplaza La Serena",d:"Av. Alberto Solari 1400, local E109",c:"La Serena",r:"IV Región",h:"LU-DO 10:00-21:00",lat:-29.91151063658667,lng:-71.25692100278329,lider:"Monica Restrepo Correa",cargo:"Líder de Experiencia",tel:"+56 9 7703 9436"},
+  {m:"D",i:"MALL PLAZA LOS DOMINICOS",n:"Mallplaza Los Dominicos",lider:"Wilder Torres Lopez",cargo:"Líder de Experiencia",tel:"+56 9 5006 9916",d:"Av. Padre Hurtado Sur 875, local FC-3036 y BG-3005",c:"Las Condes",r:"RM",h:"LU-SA 10:30-21:00 / DO 10:30-20:30",lat:-33.41477876514821,lng:-70.54065202018877,lider:"Wilder Torres Lopez",cargo:"Líder de Experiencia",tel:"+56 9 5006 9916"},
+  {m:"D",i:"MALL PLAZA NORTE II",n:"Mallplaza Norte, 2do Nivel",d:"Av. Américo Vespucio 1737, local 2081",c:"Huechuraba",r:"RM",h:"LU-JU 09:30-20:45 / VI 09:30-20:00 / SA 09:30-20:45 / DO 10:00-20:30",lat:-33.3669153682084,lng:-70.67849936251915,lider:"Lucero Sandoval Garrido",cargo:"Líder de Experiencia",tel:"+56 9 8934 5206"},
+  {m:"D",i:"MALL PLAZA NORTE",n:"Mallplaza Norte, Patio de Comidas",d:"Av. Américo Vespucio 1737, local D-11",c:"Huechuraba",r:"RM",h:"LU-SA 10:00-21:00 / DO 10:00-20:30",lat:-33.3669153682084,lng:-70.67849936251915,lider:"Carolina Del Valle Caceres",cargo:"Líder de Experiencia",tel:"+56 9 7476 1287"},
+  {m:"D",i:"MALL PLAZA OESTE II",n:"Mallplaza Oeste, 2do Nivel",d:"Av. Américo Vespucio 1501, local B-206",c:"Cerrillos",r:"RM",h:"LU-SA 10:00-20:30 / DO 11:00-20:00",lat:-33.51669446740749,lng:-70.71467694639442,lider:"Karen Saez Cuevas",cargo:"Líder de Experiencia",tel:"+56 9 7842 2928"},
+  {m:"D",i:"MALL PLAZA OESTE",n:"Mallplaza Oeste, Patio de Comidas",d:"Av. Américo Vespucio 1501, local B-301",c:"Cerrillos",r:"RM",h:"LU-SA 10:30-21:00 / DO 11:00-21:00",lat:-33.51669446740749,lng:-70.71467694639442,lider:"Maximiliano Rodriguez Serrano",cargo:"Líder de Experiencia",tel:"+56 9 6443 1454"},
+  {m:"D",i:"MALL PLAZA SUR",n:"Mallplaza Sur",d:"Av. Portales 3498, local BF106-110",c:"San Bernardo",r:"RM",h:"LU-DO 10:00-21:00",lat:-33.63146328125971,lng:-70.7105797913405,lider:"Maria Vera Pineda",cargo:"Líder de Experiencia",tel:"+56 9 3750 3586"},
+  {m:"D",i:"MALL PLAZA TOBALABA",n:"Mallplaza Tobalaba, 1er Nivel",d:"Av. Camilo Henríquez 3692, local T-108",c:"Puente Alto",r:"RM",h:"LU-JU 10:00-21:30 / VI-SA 10:00-22:00 / DO 10:00-20:30",lat:-33.5691645761948,lng:-70.55879017681266,lider:"Sergio Rosas Ortega",cargo:"Líder de Experiencia",tel:"+56 9 6110 7829"},
+  {m:"D",i:"MALL PLAZA TOBALABA II",n:"Mallplaza Tobalaba, Patio de Comidas",d:"Av. Camilo Henríquez 3692, local C206",c:"Puente Alto",r:"RM",h:"LU-DO 10:00-21:00",lat:-33.5691645761948,lng:-70.55879017681266,lider:"Robert Valdebenito Ancan",cargo:"Líder de Experiencia",tel:"+56 9 8667 5554"},
+  {m:"D",i:"MALL PLAZA EL TRÉBOL",n:"Mallplaza Trébol",d:"Av. Jorge Alessandri 3177, local B-217",c:"Talcahuano",r:"VIII Región",h:"LU-DO 10:00-21:00",lat:-36.79069685103649,lng:-73.06767055200395,lider:"Elsa Lititiyon Ruiz / Hector Araya Caamaño",cargo:"Líder de Experiencia",tel:"+56 9 6769 2512 / +56 9 6599 1409"},
+  {m:"D",i:"MALL PLAZA VESPUCIO II",n:"Mallplaza Vespucio, 1er Nivel",d:"Av. Vicuña Mackenna 7110, local TE105",c:"La Florida",r:"RM",h:"LU-SA 09:00-21:00 / DO 10:00-20:30",lat:-33.51828145529611,lng:-70.59843180669132,lider:"Ismael Diaz Godoy",cargo:"Líder de Experiencia",tel:"+56 9 8807 3281"},
+  {m:"D",i:"MALL PLAZA VESPUCIO",n:"Mallplaza Vespucio, Patio de Comidas",d:"Av. Vicuña Mackenna 7110, local FC 201",c:"La Florida",r:"RM",h:"LU-SA 10:00-21:00 / DO 11:00-21:00",lat:-33.51828145529611,lng:-70.59843180669132,lider:"Cristian Orellana Sandoval",cargo:"Líder de Experiencia",tel:"+56 9 7685 6047"},
+  {m:"D",i:"GUARDIA VIEJA",n:"Nueva Providencia 2098",d:"Nueva Providencia 2098",c:"Providencia",r:"RM",h:"LU-VI 10:00-21:00",lat:-33.42307870055838,lng:-70.61081058949932,lider:"Miguel Mesa Diaz",cargo:"Líder de Experiencia",tel:"+56 9 6690 9172"},
+  {m:"D",i:"MALL PARQUE ARAUCO",n:"Parque Arauco",d:"Av. Pdte. Kennedy 5413, local S521",c:"Las Condes",r:"RM",h:"MA-DO 10:00-21:00 / LU 12:00-21:00",lat:-33.403350671845736,lng:-70.57897643182828},
+  {m:"D",i:"MANUEL MONTT",n:"Providencia 1343",d:"Providencia 1343",c:"Providencia",r:"RM",h:"LU-VI 10:30-22:00 / SA 12:00-21:00 / DO 12:00-18:00",lat:-33.429262771578706,lng:-70.61922077600735,lider:"Ivan Jeria Calderon",cargo:"Líder de Experiencia",tel:"+56 9 9799 7903"},
+  {m:"D",i:"SUBCENTRO",n:"Sub Centro",d:"Av. Apoquindo 4400",c:"Las Condes",r:"RM",h:"LU-VI 09:00-21:00",lat:-33.413393242155294,lng:-70.58527843899336,lider:"Erick Conco Urbano",cargo:"Líder de Experiencia",tel:"+56 9 8715 4610"},
+  {m:"F",i:"FUENTE CHILENA APOQUINDO",n:"Apoquindo",d:"Av. Apoquindo 4900",c:"Las Condes",r:"RM",h:"LU-SA y FEST 12:00-23:15 / DO 12:00-16:45",lat:-33.41118366928582,lng:-70.57804099320572,lider:"Maria Francisca Aranda Molina",cargo:"Líder de Experiencia",tel:"+56 9 9240 9076"},
+  {m:"F",i:"FUENTE CHILENA PEDRO DE VALDIVIA",n:"Pedro de Valdivia",d:"Av. Pedro de Valdivia 0149",c:"Providencia",r:"RM",h:"LU-SA y FEST 12:00-23:15 / DO 12:00-16:45",lat:-33.42184114916885,lng:-70.61334821648278,lider:"Ambar Villarroel Rodriguez",cargo:"Líder de Experiencia",tel:"+56 9 5125 1829"},
+  {m:"F",i:"FUENTE CHILENA EL GOLF",n:"El Golf",d:"Av. Apoquindo 3012",c:"Las Condes",r:"RM",h:"LU-SA 12:00-23:15 / DO Cerrado",lat:-33.41672112755716,lng:-70.59836790484414,lider:"Ana Delgado Parra",cargo:"Líder de Experiencia",tel:"+56 9 5706 1919"},
+  {m:"F",i:"FUENTE CHILENA NUEVA LAS CONDES",n:"Nueva Las Condes",d:"Cerro El Plomo 5420",c:"Las Condes",r:"RM",h:"LU-VI 08:00-16:30 / SA-DO-FEST Cerrado",lat:-33.40540124243328,lng:-70.57480217415593,lider:"Yusbey Rojo Materan",cargo:"Líder de Experiencia",tel:"+56 9 7978 8477"},
+  {m:"F",i:"FUENTE CHILENA VESPUCIO",n:"Plaza Vespucio",d:"Av. Vicuña Mackenna Oriente 7110",c:"La Florida",r:"RM",h:"DO-JU 10:30-21:30 / VI-SA 10:30-22:00",lat:-33.51668739870043,lng:-70.59688718949404,lider:"Camila Gutierrez Cid",cargo:"Líder de Experiencia",tel:"+56 9 2753 0366"},
+  {m:"F",i:"FUENTE CHILENA CHICUREO",n:"Chicureo",d:"Av. Chicureo S/N, parcela 2A",c:"Colina",r:"RM",h:"LU-SA y FEST 12:00-23:15 / DO 12:00-16:45",lat:-33.285228013592224,lng:-70.67301836293478,lider:"Sonia Pereyra",cargo:"Líder de Experiencia",tel:"+56 9 3488 7626"},
+  {m:"F",i:"FUENTE CHILENA CENCO FLORIDA",n:"Cenco Florida",d:"Av. Vicuña Mackenna 6100, Nivel 1",c:"La Florida",r:"RM",h:"LU-DO 10:00-22:00",lat:-33.50924926486687,lng:-70.60813636251115,lider:"Macarena Olgueda Bermudes",cargo:"Líder de Experiencia",tel:"+56 9 3050 5369"},
+  {m:"F",i:"FUENTE CHILENA PLAZA OESTE",n:"MallPlaza Oeste",d:"Av. Américo Vespucio 1501, Local T107",c:"Cerrillos",r:"RM",h:"DO-MI 10:00-22:00 / JU-SA 10:00-23:00",lat:-33.51754338775488,lng:-70.71418743367462,lider:"Nicolas Orduz Castro",cargo:"Líder de Experiencia",tel:"+56 9 5518 0009"},
+];
+
+let curF = 'all';
+const markers = [];
+
+const map = L.map('map').setView([-35.5, -70.5], 5);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 19
+}).addTo(map);
+
+function mkIcon(m) {
+  const col = m==='D' ? '#029BA5' : '#EC3825';
+  const ltr = m==='D' ? 'D' : 'F';
+  return L.divIcon({
+    className: '',
+    html: `<div style="width:30px;height:30px;border-radius:50%;background:${col};display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px;font-weight:700;border:2.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.3);font-family:sans-serif">${ltr}</div>`,
+    iconSize:[30,30], iconAnchor:[15,15]
+  });
+}
+
+function popHTML(loc) {
+  const isDomino = loc.m==='D';
+  const brand = isDomino ? 'Dominó' : 'Fuente Chilena';
+  const tagBg = isDomino ? '#E0F4F5' : '#FDECEA';
+  const tagCol = isDomino ? '#029BA5' : '#EC3825';
+  const liderRow = loc.lider ? `
+    <div style="margin-top:8px;padding-top:8px;border-top:1px solid #f0f0f0">
+      <div class="row">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        <span><strong>${loc.lider}</strong> · ${loc.cargo}</span>
+      </div>
+      <div class="row">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="2"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12 19.79 19.79 0 0 1 1.62 3.38 2 2 0 0 1 3.6 1h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.69a16 16 0 0 0 6 6l.93-.93a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 21.72 16z"/></svg>
+        <a href="https://wa.me/${loc.tel.replace(/[^0-9]/g,'')}" target="_blank" style="color:#029BA5;text-decoration:none">${loc.tel} · WhatsApp ↗</a>
+      </div>
+    </div>` : '';
+  return `<div class="popup-custom">
+    <span class="brand" style="background:${tagBg};color:${tagCol}">${brand}</span>
+    <p class="name-p">${loc.n}</p>
+    <p class="interno">${loc.i}</p>
+    <div class="row"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg><span>${loc.d}</span></div>
+    <div class="row"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg><span>${loc.c} · ${loc.r}</span></div>
+    <div class="row"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#888" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span>${loc.h}</span></div>
+    ${liderRow}
+  </div>`;
+}
+
+function normalize(s) {
+  return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+function highlight(text, q) {
+  if (!q) return text;
+  const idx = normalize(text).indexOf(normalize(q));
+  if (idx === -1) return text;
+  return text.slice(0, idx) + '<mark>' + text.slice(idx, idx + q.length) + '</mark>' + text.slice(idx + q.length);
+}
+
+// Build list
+const listEl = document.getElementById('list');
+LOCALES.forEach((loc, idx) => {
+  const col = loc.m==='D' ? '#029BA5' : '#EC3825';
+  const div = document.createElement('div');
+  div.className = 'list-item';
+  div.dataset.idx = idx;
+  const sub = loc.lider ? `<div style="font-size:10px;color:#999;margin-top:1px">${loc.lider}</div>` : '';
+  div.innerHTML = `<div class="dot" style="background:${col}"></div><div><div class="name">${loc.i}</div>${sub}</div>`;
+  div.addEventListener('click', () => goTo(idx));
+  listEl.appendChild(div);
+});
+
+// Build markers
+LOCALES.forEach((loc, idx) => {
+  const mk = L.marker([loc.lat, loc.lng], {icon: mkIcon(loc.m)})
+    .bindPopup(popHTML(loc), {maxWidth: 280, offset:[0,-10]})
+    .addTo(map);
+  markers.push(mk);
+});
+
+function goTo(idx) {
+  const loc = LOCALES[idx];
+  map.setView([loc.lat, loc.lng], 16);
+  markers[idx].openPopup();
+}
+
+function setF(f) {
+  curF = f;
+  document.querySelectorAll('.fb').forEach(b => b.classList.remove('fa','fd','ff'));
+  const btns = document.querySelectorAll('.fb');
+  if (f==='all') btns[0].classList.add('fa');
+  if (f==='D')   btns[1].classList.add('fd');
+  if (f==='F')   btns[2].classList.add('ff');
+  doSearch(document.getElementById('search').value);
+}
+
+function doSearch(q) {
+  q = q.trim();
+  const qn = normalize(q);
+  let visible = 0;
+  document.querySelectorAll('.list-item').forEach(div => {
+    const idx = parseInt(div.dataset.idx);
+    const loc = LOCALES[idx];
+    const inFilter = curF==='all' || loc.m===curF;
+    const matches = !qn || normalize(loc.i).includes(qn);
+    const nameEl = div.querySelector('.name');
+
+    if (inFilter && matches) {
+      div.classList.remove('hidden', 'no-match');
+      nameEl.innerHTML = highlight(loc.i, q);
+      markers[idx].addTo(map);
+      visible++;
+    } else if (inFilter && !matches) {
+      div.classList.remove('hidden');
+      div.classList.add('no-match');
+      nameEl.innerHTML = loc.i;
+      map.removeLayer(markers[idx]);
+    } else {
+      div.classList.add('hidden');
+      div.classList.remove('no-match');
+      map.removeLayer(markers[idx]);
+    }
+  });
+  document.getElementById('search-count').textContent = visible + ' locales';
+}
+</script>
+</body>
+</html>
